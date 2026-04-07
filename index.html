@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+
+  <head>
+    <meta charset="UTF-8">
+    <title>NDT MT/PT</title>
+    
+
+  </head>
+    
+  <body>
+  <!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <title>NDT Master Simulator - Fixed Post Cleaning</title>
+    <style>
+        :root { 
+            --p-color: #ff0033; --accent: #3498db; --success: #2ecc71; --danger: #e74c3c;
+            --metal: #333; --panel-bg: #1a1a1a;
+        }
+        body { font-family: 'Segoe UI', sans-serif; background: #121212; color: #eee; margin: 0; display: flex; flex-direction: column; align-items: center; user-select: none; }
+        
+        .nav-header { width: 100%; background: #1f1f1f; display: flex; justify-content: center; gap: 20px; padding: 15px 0; border-bottom: 2px solid #333; }
+        .method-btn { padding: 12px 30px; font-weight: bold; border: 2px solid #444; background: #262626; color: #aaa; cursor: pointer; border-radius: 8px; transition: 0.3s; }
+        .method-btn.active { background: var(--accent); color: white; border-color: var(--accent); }
+
+        .container { display: none; flex-direction: column; align-items: center; padding: 20px; animation: fadeIn 0.4s; }
+        .container.active { display: flex; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        .work-bay { border: 4px solid #000; position: relative; overflow: hidden; background: #111; box-shadow: 0 10px 30px rgba(0,0,0,0.5); margin-bottom: 5px; }
+        .specimen-tag { position: absolute; top: 10px; left: 10px; background: rgba(0,0,0,0.8); padding: 5px 12px; border-radius: 4px; border: 1px solid #444; font-family: monospace; z-index: 100; font-size: 12px; }
+        
+        /* PT Styles */
+        #pt-bay { width: 900px; height: 320px; }
+        .pt-weld { width: 100%; height: 75px; background: #2f3542; position: absolute; top: 50%; transform: translateY(-50%); }
+        .pt-layer { position: absolute; width: 100%; height: 100%; top: 0; left: 0; pointer-events: none; transition: 0.8s; }
+        .pt-defect { position: absolute; background: var(--p-color); opacity: 0; filter: blur(1.5px); transition: opacity 1.5s; z-index: 40; }
+
+        /* MT Styles */
+        #mt-bay { width: 1000px; height: 350px; cursor: crosshair; }
+        .mt-specimen { width: 100%; height: 120px; background: var(--metal); position: absolute; top: 50%; transform: translateY(-50%); }
+        canvas { position: absolute; top: 50%; transform: translateY(-50%); pointer-events: none; }
+        .mt-defect { position: absolute; background: #000; opacity: 0; filter: blur(1px); transition: opacity 0.8s; z-index: 35; }
+        .mt-defect.rounded { border-radius: 50%; }
+
+        #yoke { position: absolute; width: 120px; height: 120px; pointer-events: none; z-index: 100; display: none; }
+        .y-part { background: #800; position: absolute; border: 1px solid #222; }
+
+        .panel { width: 900px; background: var(--panel-bg); padding: 15px; border-radius: 0 0 10px 10px; border: 1px solid #333; }
+        .btn-grid { display: flex; gap: 8px; margin-bottom: 15px; flex-wrap: wrap; }
+        button.tool { padding: 10px 15px; background: #333; border: 1px solid #555; color: white; cursor: pointer; font-weight: bold; font-size: 11px; }
+        button.tool.active { background: var(--accent); border-color: #fff; }
+        
+        .report-box { background: #080808; padding: 12px; border-radius: 5px; border-left: 5px solid var(--accent); display: flex; align-items: center; gap: 15px; }
+        input { background: #000; border: 1px solid #444; color: #fff; padding: 8px; width: 50px; text-align: center; font-size: 16px; }
+
+        #grade-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.95); display: none; flex-direction: column; justify-content: center; align-items: center; z-index: 2000; }
+    </style>
+</head>
+<body>
+
+    <div class="nav-header">
+        <button class="method-btn active" onclick="switchMethod('pt', this)">LIQUID PENETRANT (PT)</button>
+        <button class="method-btn" onclick="switchMethod('mt', this)">MAGNETIC PARTICLE (MT)</button>
+    </div>
+
+    <div id="pt-container" class="container active">
+        <div id="pt-bay" class="work-bay">
+            <div class="specimen-tag">PT ID: <span id="pt-spec-no">PT-000</span></div>
+            <div class="pt-weld"></div>
+            <div id="pt-penetrant-layer" class="pt-layer" style="z-index:10;"></div>
+            <div id="pt-developer-layer" class="pt-layer" style="z-index:20;"></div>
+            <div id="pt-defect-layer"></div>
+        </div>
+        <div class="panel">
+            <div class="btn-grid" id="pt-btns"></div>
+            <div id="pt-ui" class="report-box" style="display:none;">
+                <span><b>REPORT:</b> L <input type="number" id="pt-in-l" value="0"> R <input type="number" id="pt-in-r" value="0"></span>
+                <button onclick="gradePT()" style="background:var(--success); color:white; border:none; padding:8px 15px; font-weight:bold; cursor:pointer; margin-left:10px;">SUBMIT</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="mt-container" class="container">
+        <div id="mt-bay" class="work-bay" onmousedown="mtDown(event)" onmouseup="mtUp()" onmousemove="mtMove(event)" oncontextmenu="rotateYoke(event)">
+            <div class="specimen-tag">MT ID: <span id="mt-spec-no">MT-000</span></div>
+            <div class="mt-specimen"></div>
+            <canvas id="mt-w-cvs" width="1000" height="120"></canvas>
+            <canvas id="mt-i-cvs" width="1000" height="120" style="opacity:0.7; z-index: 25;"></canvas>
+            <div id="mt-defect-layer"></div>
+            <div id="yoke">
+                <div class="y-part" style="width:100%; height:14px; top:40px;"></div>
+                <div class="y-part" style="width:18px; height:50px; bottom:15px; left:15px;" id="yl"></div>
+                <div class="y-part" style="width:18px; height:50px; bottom:15px; right:15px;" id="yr"></div>
+            </div>
+        </div>
+        <div class="panel">
+            <div class="btn-grid">
+                <button class="tool active" onclick="setMTMode('white', this)">1. WHITE CONTRAST</button>
+                <button class="tool" onclick="setMTMode('black', this)">2. MAG + BLACK INK</button>
+                <button class="tool" onclick="setMTMode('inspect', this)">3. INSPECTION</button>
+                <button class="tool" onclick="setMTMode('clean', this)">4. POST-CLEAN</button>
+            </div>
+            <div id="mt-ui" class="report-box" style="display:none;">
+                <span><b>REPORT:</b> L <input type="number" id="mt-in-l" value="0"> R <input type="number" id="mt-in-r" value="0"></span>
+                <button onclick="gradeMT()" style="background:var(--success); color:white; border:none; padding:8px 15px; font-weight:bold; cursor:pointer; margin-left:10px;">SUBMIT</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="grade-overlay">
+        <h2 id="grade-title">HASIL EVALUASI</h2>
+        <div id="grade-letter" style="font-size: 80px; font-weight: bold;">A</div>
+        <p id="grade-msg" style="text-align:center; max-width:450px;"></p>
+        <button onclick="nextSpecimen()" style="padding:15px 50px; cursor:pointer; font-weight:bold; background:var(--accent); color:white; border:none; border-radius:5px; margin-top:15px;">NEXT SPECIMEN</button>
+    </div>
+
+    <script>
+        let currentMethod = 'pt';
+        let ptL, ptR, ptHist = [], ptErr = false;
+        let mtL, mtR, mtMode = 'white', mtIsDown = false, mtDefList = [];
+        let yokeRotation = 0;
+
+        const wCtx = document.getElementById('mt-w-cvs').getContext('2d');
+        const iCtx = document.getElementById('mt-i-cvs').getContext('2d');
+
+        function switchMethod(m, btn) {
+            currentMethod = m;
+            document.querySelectorAll('.container').forEach(c => c.classList.remove('active'));
+            document.querySelectorAll('.method-btn').forEach(b => b.classList.remove('active'));
+            document.getElementById(m + '-container').classList.add('active');
+            btn.classList.add('active');
+            resetCurrent();
+        }
+
+        // --- PT LOGIC ---
+        function initPT() {
+            ptHist = []; ptErr = false;
+            document.getElementById('pt-penetrant-layer').style.background = "transparent";
+            document.getElementById('pt-developer-layer').style.background = "transparent";
+            document.getElementById('pt-ui').style.display = "none";
+            document.getElementById('pt-spec-no').innerText = "PT-2026-" + Math.floor(100+Math.random()*899);
+            
+            const btnBox = document.getElementById('pt-btns');
+            btnBox.innerHTML = "";
+            ["PRE-CLEANING", "PENETRANT", "EXCESS REMOVAL", "DEVELOPER", "POST-CLEAN"].sort(()=>Math.random()-0.5).forEach(s => {
+                const b = document.createElement('button');
+                b.className = 'tool'; b.innerText = s;
+                b.onclick = () => {
+                    if(b.classList.contains('active')) return;
+                    if(s === "PENETRANT" && !ptHist.includes("PRE-CLEANING")) ptErr = true;
+                    if(s === "DEVELOPER" && !ptHist.includes("EXCESS REMOVAL")) ptErr = true;
+                    ptHist.push(s); b.classList.add('active');
+                    
+                    if(s === "PENETRANT") document.getElementById('pt-penetrant-layer').style.background = "rgba(255,0,51,0.4)";
+                    if(s === "EXCESS REMOVAL") document.getElementById('pt-penetrant-layer').style.background = "transparent";
+                    if(s === "DEVELOPER") {
+                        document.getElementById('pt-developer-layer').style.background = "rgba(240,240,240,0.95)";
+                        setTimeout(() => {
+                            document.querySelectorAll('.pt-defect').forEach(d => d.style.opacity = 1);
+                            document.getElementById('pt-ui').style.display = "flex";
+                        }, 1200);
+                    }
+                    if(s === "POST-CLEAN") {
+                        document.getElementById('pt-developer-layer').style.background = "transparent";
+                        document.querySelectorAll('.pt-defect').forEach(d => d.style.opacity = 0);
+                    }
+                };
+                btnBox.appendChild(b);
+            });
+
+            const layer = document.getElementById('pt-defect-layer');
+            layer.innerHTML = "";
+            ptL = Math.floor(Math.random()*3)+1; ptR = Math.floor(Math.random()*3);
+            for(let i=0; i<ptL; i++) createPTDef(layer, 'linear');
+            for(let i=0; i<ptR; i++) createPTDef(layer, 'rounded');
+        }
+
+        function createPTDef(parent, type) {
+            let d = document.createElement('div');
+            d.className = 'pt-defect';
+            let w = type === 'linear' ? (Math.random()*20+20) : 8;
+            d.style.cssText = `left:${Math.random()*800+50}px; top:${Math.random()*40+140}px; width:${w}px; height:${type==='linear'?2:8}px; border-radius:${type==='rounded'?'50%':'0'}`;
+            parent.appendChild(d);
+        }
+
+        // --- MT LOGIC ---
+        function initMT() {
+            wCtx.clearRect(0,0,1000,120); iCtx.clearRect(0,0,1000,120);
+            document.getElementById('mt-spec-no').innerText = "MT-2026-" + Math.floor(1000+Math.random()*8999);
+            document.getElementById('mt-defect-layer').innerHTML = "";
+            document.getElementById('mt-ui').style.display = "none";
+            mtDefList = []; yokeRotation = 0; updateYokeUI();
+            
+            mtL = Math.floor(Math.random()*3)+1; mtR = Math.floor(Math.random()*3);
+            for(let i=0; i<(mtL+mtR); i++) {
+                let type = i < mtL ? 'linear' : 'rounded';
+                let d = { x: Math.random()*800+100, y: Math.random()*50+150, t: type };
+                mtDefList.push(d);
+                let div = document.createElement('div');
+                div.className = `mt-defect ${type}`; div.id = `mtd-${i}`;
+                div.style.cssText = `left:${d.x}px; top:${d.y}px; width:${type==='linear'?'40px':'8px'}; height:${type==='linear'?'2px':'8px'}`;
+                document.getElementById('mt-defect-layer').appendChild(div);
+            }
+        }
+
+        function setMTMode(m, btn) {
+            mtMode = m;
+            document.querySelectorAll('#mt-container .tool').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            document.getElementById('yoke').style.display = (m==='black'||m==='inspect') ? 'block' : 'none';
+            document.getElementById('mt-ui').style.display = (m==='inspect') ? 'block' : 'none';
+            
+            // Perbaikan Post Clean MT
+            if(m === 'clean') {
+                wCtx.clearRect(0,0,1000,120);
+                iCtx.clearRect(0,0,1000,120);
+                document.querySelectorAll('.mt-defect').forEach(d => d.style.opacity = 0);
+            }
+        }
+
+        function rotateYoke(e) { if(e) e.preventDefault(); yokeRotation = (yokeRotation + 90) % 360; updateYokeUI(); }
+        window.addEventListener('keydown', (e) => { if(e.key.toLowerCase()==='r' && currentMethod === 'mt') rotateYoke(); });
+        function updateYokeUI() { document.getElementById('yoke').style.transform = `translate(-50%, -50%) rotate(${yokeRotation}deg)`; }
+
+        function mtDown(e) { if(e.button === 0) { mtIsDown = true; if(mtMode==='black') { document.getElementById('yl').style.background = "#2ecc71"; document.getElementById('yr').style.background = "#2ecc71"; } } }
+        function mtUp() { mtIsDown = false; document.getElementById('yl').style.background = "#800"; document.getElementById('yr').style.background = "#800"; }
+
+        function mtMove(e) {
+            const r = document.getElementById('mt-bay').getBoundingClientRect();
+            const x = e.clientX-r.left, y = e.clientY-r.top;
+            const yk = document.getElementById('yoke'); yk.style.left = x + 'px'; yk.style.top = y + 'px';
+
+            if(mtMode==='white' && mtIsDown) {
+                wCtx.fillStyle = 'rgba(255,255,255,0.2)'; wCtx.beginPath(); wCtx.arc(x, y-115, 25, 0, Math.PI*2); wCtx.fill();
+            }
+            if(mtIsDown && mtMode==='black') {
+                iCtx.fillStyle = 'rgba(0,0,0,0.1)'; iCtx.beginPath(); iCtx.arc(x, y-115, 35, 0, Math.PI*2); iCtx.fill();
+                mtDefList.forEach((d, i) => {
+                    let dist = Math.sqrt((x-d.x)**2 + (y-d.y)**2);
+                    if(dist < 60) {
+                        if(d.t === 'rounded') document.getElementById(`mtd-${i}`).style.opacity = 1;
+                        else if(yokeRotation === 90 || yokeRotation === 270) document.getElementById(`mtd-${i}`).style.opacity = 1;
+                    }
+                });
+            }
+        }
+
+        // --- GLOBAL FUNCTIONS ---
+        function gradePT() {
+            let uL = document.getElementById('pt-in-l').value;
+            let uR = document.getElementById('pt-in-r').value;
+            let score = 100;
+            if(ptErr) score -= 50;
+            if(uL != ptL || uR != ptR) score -= 40;
+            showGrade(score, score === 100 ? "Prosedur Sempurna!" : "Ada kesalahan urutan atau jumlah cacat.");
+        }
+
+        function gradeMT() {
+            let uL = document.getElementById('mt-in-l').value;
+            let uR = document.getElementById('mt-in-r').value;
+            let score = (uL == mtL && uR == mtR) ? 100 : 40;
+            showGrade(score, score === 100 ? "Interpretasi Akurat!" : "Beberapa cacat tidak ditemukan.");
+        }
+
+        function showGrade(s, m) {
+            document.getElementById('grade-overlay').style.display = "flex";
+            document.getElementById('grade-letter').innerText = s >= 80 ? "A" : "F";
+            document.getElementById('grade-letter').style.color = s >= 80 ? "var(--success)" : "var(--danger)";
+            document.getElementById('grade-msg').innerText = m;
+        }
+
+        function nextSpecimen() {
+            document.getElementById('grade-overlay').style.display = "none";
+            resetCurrent();
+        }
+
+        function resetCurrent() {
+            document.getElementById('pt-in-l').value = 0; document.getElementById('pt-in-r').value = 0;
+            document.getElementById('mt-in-l').value = 0; document.getElementById('mt-in-r').value = 0;
+            if(currentMethod === 'pt') initPT(); else initMT();
+        }
+
+        initPT();
+    </script>
+</body>
+</html>
+    
+  </body>
+  
+</html>
